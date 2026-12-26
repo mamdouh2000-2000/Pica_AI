@@ -1329,9 +1329,37 @@
     f.appendChild(d); f.scrollTop = f.scrollHeight;
   }
 
-  function sendChat() {
+  let lastSyncedVoiceId = 0;
+  async function sendChat() {
     const i = document.getElementById("chatInput"), t = i.value.trim(); if (!t) return;
-    i.value = ""; sendCmd("ask_voice", { text: t });
+    i.value = "";
+    if (typeof standaloneMode !== "undefined" && standaloneMode) {
+      sendCmd("ask_voice", { text: t });
+      return;
+    }
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: "ask_voice", text: t }));
+      return;
+    }
+    const nowT = new Date().toTimeString().slice(0, 8);
+    appendMsg("user", t, nowT);
+    const f = document.getElementById("chatFeed");
+    const waitEl = document.createElement("div");
+    waitEl.className = "msg assistant";
+    waitEl.innerHTML = `<div class="mm"><span>Pica AI</span><span>...</span></div><div>جاري الرد...</div>`;
+    f.appendChild(waitEl); f.scrollTop = f.scrollHeight;
+    try {
+      const r = await postJSON("/api/command", { action: "ask_voice", text: t, sync_reply: true });
+      waitEl.remove();
+      if (r && r.reply) {
+        appendMsg("assistant", r.reply, r.timestamp || new Date().toTimeString().slice(0, 8));
+      } else if (r && !r.ok) {
+        appendMsg("assistant", "⚠️ " + (r.error || "Error"), nowT);
+      }
+    } catch (e) {
+      waitEl.remove();
+      appendMsg("assistant", "⚠️ تعذر الاتصال بالسيرفر.", nowT);
+    }
   }
 
   function showScanPreview(sc) {
@@ -1431,6 +1459,21 @@
     document.getElementById("voiceLogBody").innerHTML = (d.voice_logs || []).slice().reverse().map(x => `
       <tr><td>${esc((x.created_at || "").replace("T", " "))}</td><td><span class="pill ${x.role === "user" ? "info" : "ok"}">${esc(x.role)}</span></td><td>${esc(x.content)}</td></tr>
     `).join("") || `<tr><td colspan="3" style="text-align:center;color:var(--muted);">No transcripts yet.</td></tr>`;
+    const vlogs = d.voice_logs || [];
+    if (vlogs.length && (lastSyncedVoiceId === 0 || !ws || ws.readyState !== WebSocket.OPEN)) {
+      const maxId = Number(vlogs[vlogs.length - 1].id || 0);
+      if (maxId > lastSyncedVoiceId) {
+        lastSyncedVoiceId = maxId;
+        const cf = document.getElementById("chatFeed");
+        cf.innerHTML = vlogs.slice(-40).map(x => `
+          <div class="msg ${x.role === "user" ? "user" : "assistant"}">
+            <div class="mm"><span>${x.role === "user" ? "You" : "Pica AI"}</span><span>${esc((x.created_at || "").slice(11, 19))}</span></div>
+            <div>${esc(x.content)}</div>
+          </div>
+        `).join("");
+        cf.scrollTop = cf.scrollHeight;
+      }
+    }
 
     document.getElementById("eventLogBody").innerHTML = (d.events || []).map(e => `
       <tr><td>${esc((e.created_at || "").replace("T", " "))}</td><td><span class="pill info">${esc(e.event_type)}</span></td><td>${esc(e.message)}</td></tr>

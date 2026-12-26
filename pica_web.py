@@ -226,11 +226,20 @@ class PicaWebPlatform:
             self.app.send_web_prompt(txt)
             # Also answer immediately via Gemini 3.5 Flash Lite text chat if live voice is not active
             if self.app.voice_status != "LIVE":
-                def _reply():
+                if body.get("sync_reply"):
                     ans = ask_pica_text_chat(txt, self.app.engine.get_snapshot())
+                    ts = datetime.now().strftime("%H:%M:%S")
                     db.add_voice_log("assistant", ans)
                     print(f"[AI]  {ans}", flush=True)
-                    self.broadcast_threadsafe({"type": "transcript", "role": "assistant", "text": ans, "timestamp": datetime.now().strftime("%H:%M:%S")})
+                    self.broadcast_threadsafe({"type": "transcript", "role": "assistant", "text": ans, "timestamp": ts})
+                    self.app.broadcast_data_update()
+                    return {"ok": True, "reply": ans, "timestamp": ts}
+                def _reply():
+                    ans = ask_pica_text_chat(txt, self.app.engine.get_snapshot())
+                    ts = datetime.now().strftime("%H:%M:%S")
+                    db.add_voice_log("assistant", ans)
+                    print(f"[AI]  {ans}", flush=True)
+                    self.broadcast_threadsafe({"type": "transcript", "role": "assistant", "text": ans, "timestamp": ts})
                     self.app.broadcast_data_update()
                 threading.Thread(target=_reply, name="PicaChatReply", daemon=True).start()
             return {"ok": True, "message": "Sent to Pica AI."}
