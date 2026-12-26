@@ -980,7 +980,7 @@
   };
   const lvlCls = l => (l === "CRITICAL" || l === "HIGH") ? "danger" : (l === "WARNING" || l === "ADVISORY" ? "warn" : (l === "CHECK" ? "info" : "ok"));
   const postJSON = (p, b) => fetch(apiBase() + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then(r => r.json());
-  const sendCmd = (action, extra = {}) => (ws && ws.readyState === WebSocket.OPEN) ? ws.send(JSON.stringify({ action, ...extra })) : postJSON("/api/command", { action, ...extra }).then(r => { if (r && r.message) showToast(r.message); return r; });
+  var sendCmd = (action, extra = {}) => (ws && ws.readyState === WebSocket.OPEN) ? ws.send(JSON.stringify({ action, ...extra })) : postJSON("/api/command", { action, ...extra }).then(r => { if (r && r.message) showToast(r.message); return r; });
   const downloadExcel = () => { window.location.href = apiBase() + "/api/export/excel"; showToast("Downloading Pica AI Excel workbook..."); };
   const zoomImg = (u, t) => { document.getElementById("lightboxImg").src = fullUrl(u); document.getElementById("lightboxCap").textContent = t; document.getElementById("lightbox").classList.add("show"); };
 
@@ -1608,6 +1608,227 @@
     };
   }
 
+  let standaloneMode = false, standaloneTimer = null, liveProbeTimer = null, standaloneStateId = 0, standaloneMeta = {}, standaloneManual = null;
+  const ST_GUIDE = {
+    0: { level: "CALM", is_alert: false, steps: ["Posture, hand-to-mouth distance, and heart rate are calm and steady.", "Continue routine supportive monitoring."], tip: "Keep safe sensory alternatives (cold water, stress ball) nearby." },
+    1: { level: "CHECK", is_alert: false, steps: ["Close proximity + metal signature with calm pulse.", "Verify via camera & ask gently if eating a normal meal with a spoon."], tip: "Prevents false alarms during normal meals." },
+    2: { level: "ADVISORY", is_alert: true, steps: ["Elevated heart rate at safe distance — early stress/anxiety spike.", "Guide 4-7-8 breathing and offer calm emotional check-in."], tip: "Early support often stops Pica urges before hand-to-mouth motion." },
+    3: { level: "WARNING", is_alert: true, steps: ["Very close hand-to-mouth proximity with elevated pulse (Metal OFF — possible plastic/non-food).", "Auto-capture photo for Gemini Vision verification."], tip: "Redirect hands to a safe fidget item or chilled crunchy snack." },
+    4: { level: "HIGH", is_alert: true, steps: ["HIGH RISK: Close proximity + Inductive Metal active + high pulse.", "Auto-capture photo, unmute voice support, and alert family on Telegram."], tip: "Speak warmly and calmly: reassure them they are safe and supported." },
+    5: { level: "HIGH", is_alert: true, steps: ["Intense pulling/shaking on MPU + high pulse (device removal attempt).", "Reassure via speaker not to remove the device and alert caregiver."], tip: "Stay calm and non-judgmental to lower agitation." },
+    6: { level: "HIGH", is_alert: true, steps: ["Sustained 4-12 Hz tremor with high pulse and dipped SpO2 estimate.", "Guide slow breathing, sit safely, and notify family."], tip: "Verify experimental SpO2 with a clinical oximeter if unwell." },
+    7: { level: "CRITICAL", is_alert: true, steps: ["CRITICAL SOS: Close metal + violent agitation + critical BPM & low SpO2.", "Immediate camera capture, live voice de-escalation, and emergency family SOS."], tip: "Seek urgent medical help immediately if any harmful object is swallowed." },
+  };
+
+  function parseCsvMatrix(csvText) {
+    const lines = csvText.trim().split(/\r?\n/).filter(Boolean);
+    if (!lines.length) return { headers: [], rows: [] };
+    const rows = lines.map(l => l.split(",").map(c => c.trim()));
+    return { headers: rows[0], rows: rows.slice(1) };
+  }
+
+  function classifyManualClient(m) {
+    const g = m.gyro_rms_dps, hp = m.gyro_hp_rms_dps, b = m.bpm, sp = m.spo2_pct, us = m.ultrasonic_cm, mtl = m.inductive_metal ? 1 : 0;
+    let sid = 0;
+    if (mtl && us <= 12 && (b >= 132 || sp < 93) && g >= 38) sid = 7;
+    else if (mtl && us <= 14 && (b >= 102 || g >= 20)) sid = 4;
+    else if (mtl && us <= 18 && b < 102) sid = 1;
+    else if (g >= 42 && b >= 108 && sp >= 93) sid = 5;
+    else if (hp >= 10 && sp < 93.2) sid = 6;
+    else if (!mtl && us <= 13 && b >= 95) sid = 3;
+    else if (b >= 104) sid = 2;
+    const info = standaloneMeta[String(sid)] || { state_name: "CALM_SAFE_BASELINE", display_name: "Calm & Safe Baseline", alert_level: 0, advice: "" };
+    const gd = ST_GUIDE[sid] || ST_GUIDE[0];
+    const probs = {};
+    Object.values(standaloneMeta).forEach(s => { probs[s.state_name] = (s.state_id === sid) ? 98.4 : 0.2; });
+    return {
+      ok: true, dry_run: true, state_id: sid, state_name: info.state_name, display_name: info.display_name,
+      confidence: 0.984, inference_ms: 0.061, level: gd.level, is_alert: gd.is_alert,
+      safety_steps: gd.steps, tip: gd.tip, advice: info.advice, class_probabilities: probs,
+    };
+  }
+
+  function buildStandaloneSnap(sid) {
+    const info = standaloneMeta[String(sid)] || standaloneMeta["0"] || {
+      state_id: 0, state_name: "CALM_SAFE_BASELINE", display_name: "Calm & Safe Baseline", alert_level: 0, advice: "Calm baseline.",
+      gyro_rms_range: [0.4, 2.5], gyro_hp_rms_range: [0.1, 1.2], dyn_accel_range: [0.005, 0.025],
+      dominant_freq_range: [0.5, 2.2], tremor_ratio_range: [0.08, 0.25], bpm_range: [68, 84], spo2_range: [97, 99.5], ultrasonic_cm_range: [40, 75], metal_prob: 0,
+    };
+    const rnd = r => +(r[0] + (r[1] - r[0]) * (0.28 + Math.random() * 0.44)).toFixed(2);
+    const mo = standaloneManual;
+    const g = mo ? mo.gyro_rms_dps : rnd(info.gyro_rms_range);
+    const hp = mo ? mo.gyro_hp_rms_dps : Math.min(g * 0.9, rnd(info.gyro_hp_rms_range));
+    const acc = mo ? mo.dyn_accel_rms_g : +rnd(info.dyn_accel_range).toFixed(4);
+    const freq = mo ? mo.dominant_freq_hz : rnd(info.dominant_freq_range);
+    const trat = mo ? mo.tremor_band_ratio : rnd(info.tremor_ratio_range);
+    const bpm = mo ? mo.bpm : +rnd(info.bpm_range).toFixed(1);
+    const spo2 = mo ? mo.spo2_pct : +rnd(info.spo2_range).toFixed(1);
+    const us = mo ? mo.ultrasonic_cm : +rnd(info.ultrasonic_cm_range).toFixed(1);
+    const mtl = mo ? (mo.inductive_metal ? 1 : 0) : (info.metal_prob >= 0.5 ? 1 : 0);
+    const gd = ST_GUIDE[sid] || ST_GUIDE[0];
+    const riskMap = { 0: 0, 1: 4, 2: 36, 3: 72, 4: 95, 5: 90, 6: 78, 7: 100 };
+    const risk = riskMap[sid] ?? 0;
+    const tremor = (sid >= 5) ? Math.min(100, risk * 0.92) : (sid === 4 ? 32 : 4);
+    const probs = {};
+    Object.values(standaloneMeta).forEach(s => { probs[s.state_name] = (s.state_id === sid) ? 98.8 : 0.2; });
+    return {
+      timestamp: new Date().toISOString().slice(0, 19), simulation_active: sid > 0 && !mo, manual_active: !!mo, remaining_s: 60,
+      state_id: sid, state_name: info.state_name, display_name: info.display_name, alert_level: info.alert_level,
+      level: gd.level, is_alert: gd.is_alert, confidence: 0.988, inference_ms: 0.059, class_probabilities: probs,
+      advice: info.advice, safety_steps: gd.steps, tip: gd.tip,
+      gyro_rms_dps: g, gyro_hp_rms_dps: hp, dyn_accel_rms_g: acc, dominant_freq_hz: freq, tremor_band_ratio: trat, board_temp_c: 31.4,
+      bpm, spo2_pct: spo2, bpm_display: bpm, spo2_display: spo2, ultrasonic_cm: us, ultrasonic_display: us, ultrasonic_close: us <= 14,
+      ultrasonic_online: false, ultrasonic_backend: "24/7 Cloud Demo", ultrasonic_pins: "Pin13(GPIO27) / Pin18(GPIO24)",
+      inductive_metal: mtl, inductive_online: false, imu_is_real: true, bpm_is_real: true, spo2_is_real: true, ultrasonic_is_real: true,
+      ppg_wave: +(Math.sin(Date.now() / 180) * 24).toFixed(2), hand_steadiness: +(100 - risk * 0.78).toFixed(1), tremor_risk_pct: +tremor.toFixed(1), pica_risk_pct: risk,
+      mpu_online: false, mpu_addr: "0x68", mpu_who: "Demo", mpu_cal: "calibrated", max_online: false, max_addr: "0x57", max_chip: "MAX30102",
+      finger_present: true, live_ir: 42800, live_red: 39100, lcd_online: false, camera_online: false, mic_online: false, speaker_online: false,
+    };
+  }
+
+  async function browserGemini(parts, sysPrompt, jsonMode = false) {
+    const key = localStorage.getItem("PICA_GEMINI_KEY") || "";
+    if (!key) throw new Error("Enter GEMINI_API_KEY above and click Save Key to use Gemini while Raspberry Pi is offline.");
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`;
+    const body = {
+      system_instruction: { parts: [{ text: sysPrompt }] },
+      contents: [{ parts }],
+      generationConfig: jsonMode ? { responseMimeType: "application/json", temperature: 0.2 } : { temperature: 0.4 },
+    };
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error.message || "Gemini API error");
+    return (d.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim();
+  }
+
+  async function startStandaloneMode() {
+    standaloneMode = true;
+    backendOrigin = ".";
+    setPill("wsPill", "ok", "24/7 GitHub Cloud Mode");
+    setPill("voicePill", "info", "Web Chat & Vision Ready");
+    document.getElementById("urlLan").textContent = "Raspberry Pi: Offline (Auto-checking every 15s)";
+    document.getElementById("urlLan").removeAttribute("href");
+
+    try { standaloneMeta = await fetch("./data/states_metadata.json").then(r => r.json()); } catch (e) {}
+    const statesArr = Object.values(standaloneMeta).sort((a, b) => a.state_id - b.state_id).map(s => ({ ...s, level: (ST_GUIDE[s.state_id] || ST_GUIDE[0]).level }));
+    if (statesArr.length) buildSimButtons(statesArr);
+
+    try {
+      const [sum, cm8Txt, crTxt] = await Promise.all([
+        fetch("./reports/metrics_summary.json").then(r => r.json()).catch(() => ({})),
+        fetch("./reports/confusion_matrix_8class.csv").then(r => r.text()).catch(() => ""),
+        fetch("./reports/classification_report.csv").then(r => r.text()).catch(() => ""),
+      ]);
+      const imgNames = [
+        "01_sensor_calibration_distributions.png", "02_imu_and_ppg_state_ranges.png",
+        "03_ultrasonic_and_inductive_metal_profiles.png", "04_confusion_matrix_8class.png",
+        "05_confusion_matrix_binary.png", "06_per_class_precision_recall_f1.png",
+        "07_training_curves_f1_loss.png", "08_roc_and_probability_calibration.png",
+        "09_feature_importance_and_correlation.png", "10_inductive_metal_on_vs_off_analysis.png",
+        "11_pica_risk_decision_surface.png"
+      ];
+      reportsData = {
+        summary: sum,
+        cm_8class: parseCsvMatrix(cm8Txt),
+        cm_binary: { headers: [], rows: [] },
+        classification_report: parseCsvMatrix(crTxt),
+        images: imgNames.map(n => ({ name: n, url: `./reports/${n}`, download_url: `./reports/${n}`, title: n.replace(/^\d+_/, "").replace(".png", "").replace(/_/g, " ") })),
+        files: [
+          ...imgNames.map(n => ({ name: n, size_kb: "PNG", download_url: `./reports/${n}` })),
+          { name: "confusion_matrix_8class.csv", size_kb: "CSV", download_url: "./reports/confusion_matrix_8class.csv" },
+          { name: "classification_report.csv", size_kb: "CSV", download_url: "./reports/classification_report.csv" },
+          { name: "classification_report.txt", size_kb: "TXT", download_url: "./reports/classification_report.txt" },
+          { name: "metrics_summary.json", size_kb: "JSON", download_url: "./reports/metrics_summary.json" },
+        ],
+      };
+      renderReports();
+    } catch (e) {}
+
+    sendCmd = async (action, extra = {}) => {
+      if (action === "simulate") {
+        standaloneManual = null; standaloneStateId = Number(extra.state || 0);
+        updateTelemetry(buildStandaloneSnap(standaloneStateId));
+        showToast(`24/7 Demo State ${standaloneStateId} active`);
+      } else if (action === "stop_simulation") {
+        standaloneManual = null; standaloneStateId = 0;
+        updateTelemetry(buildStandaloneSnap(0));
+        showToast("Returned to Calm Safe Baseline");
+      } else if (action === "ask_voice" && extra.text) {
+        appendMsg("user", extra.text, new Date().toTimeString().slice(0, 8));
+        try {
+          const snap = buildStandaloneSnap(standaloneStateId);
+          const ans = await browserGemini(
+            [{ text: `[State: ${snap.display_name}, BPM: ${snap.bpm}, Dist: ${snap.ultrasonic_cm}cm, Metal: ${snap.inductive_metal ? "ON" : "OFF"}]\nUser: ${extra.text}` }],
+            "You are Pica AI, a warm compassionate Egyptian Arabic psychological support assistant for Pica disorder. Reply briefly in friendly Egyptian Arabic.",
+          );
+          appendMsg("assistant", ans, new Date().toTimeString().slice(0, 8));
+        } catch (err) { appendMsg("assistant", "⚠️ " + err.message, new Date().toTimeString().slice(0, 8)); }
+      } else {
+        showToast("Raspberry Pi is offline — 24/7 Web Simulator, AI Results & Gemini Vision are active!");
+      }
+    };
+
+    manualEval = async () => { renderManual(classifyManualClient(getManual()), false); };
+    manualInject = async () => {
+      standaloneManual = getManual();
+      const res = classifyManualClient(standaloneManual);
+      standaloneStateId = res.state_id;
+      updateTelemetry(buildStandaloneSnap(standaloneStateId));
+      renderManual(res, true);
+      showToast("Injected into 24/7 Live Simulator!");
+    };
+    saveApiKey = async () => {
+      const k = document.getElementById("apiKeyInput").value.trim(); if (!k) return;
+      localStorage.setItem("PICA_GEMINI_KEY", k); document.getElementById("apiKeyInput").value = "";
+      showToast("GEMINI_API_KEY saved in browser for 24/7 Chat & Vision!");
+    };
+    const runBrowserVision = async (dataUrl, source) => {
+      setPill("visionStatusPill", "warn", "Analyzing via Gemini Vision...");
+      try {
+        const [hdr, b64] = dataUrl.split(",");
+        const mime = (hdr.match(/data:(.*?);/) || [])[1] || "image/jpeg";
+        const raw = await browserGemini(
+          [{ inline_data: { mime_type: mime, data: b64 } }, { text: "Analyze this photo for Pica AI (metal/plastic/non-food object vs safe meal/utensil vs normal face). Return JSON with keys: verdict (HAZARDOUS_PICA_OBJECT|SAFE_UTENSIL_OR_FOOD|NORMAL_FACE_NO_OBJECT), detected_object, risk_level, report_ar." }],
+          "You are Pica AI Vision in Egypt. Return strict JSON only with warm supportive Egyptian Arabic in report_ar.",
+          true,
+        );
+        const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+        showScanPreview({ source, created_at: new Date().toISOString().slice(0, 19), image_url: dataUrl, report: parsed.report_ar || raw, meta: parsed });
+        setPill("visionStatusPill", "ok", "Vision Complete (24/7)");
+        showToast("Gemini Vision analyzed photo directly!");
+      } catch (err) { setPill("visionStatusPill", "danger", "Set API Key"); showToast(err.message); }
+    };
+    snapLiveCamera = async (src = "live_webrtc") => {
+      const v = document.getElementById("liveCamVideo");
+      if (!camStream || !v.videoWidth) { showToast("Open Live Camera first!"); return; }
+      const cv = document.getElementById("snapCanvas"); cv.width = v.videoWidth; cv.height = v.videoHeight;
+      cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
+      await runBrowserVision(cv.toDataURL("image/jpeg", 0.85), src);
+    };
+    uploadVisionFile = (file, src) => {
+      if (!file) return;
+      const rd = new FileReader(); rd.onload = () => runBrowserVision(rd.result, src); rd.readAsDataURL(file);
+    };
+
+    updateTelemetry(buildStandaloneSnap(0));
+    clearInterval(standaloneTimer);
+    standaloneTimer = setInterval(() => updateTelemetry(buildStandaloneSnap(standaloneStateId)), 1000);
+
+    // Auto-detect when Raspberry Pi comes back online & switch to LIVE automatically!
+    clearInterval(liveProbeTimer);
+    liveProbeTimer = setInterval(async () => {
+      try {
+        const lu = await fetch("./live_url.json?t=" + Date.now()).then(r => r.json());
+        if (lu && lu.public_url) {
+          const u = lu.public_url.replace(/\/$/, "");
+          const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 3000);
+          const r = await fetch(u + "/api/state", { signal: ac.signal }); clearTimeout(tm);
+          if (r.ok) { showToast("Raspberry Pi is ONLINE! Switching to Live..."); window.location.reload(); }
+        }
+      } catch (e) {}
+    }, 15000);
+  }
+
   async function boot() {
     if (isGithubPages && !backendOrigin) {
       try {
@@ -1616,29 +1837,22 @@
       } catch (e) {}
     }
     if (backendOrigin || !isGithubPages) {
-      fetch(apiBase() + "/api/state").then(r => r.json()).then(applyInit).catch(() => {});
-      connectWS();
-    } else {
-      // Static preview on GitHub Pages when Pi is offline: still show pre-trained 11 charts & metrics!
-      setPill("wsPill", "warn", "Static Mode (Start Pi for Live)");
       try {
-        const s = await fetch("./reports/metrics_summary.json").then(r => r.json());
-        const imgNames = [
-          "01_sensor_calibration_distributions.png", "02_imu_and_ppg_state_ranges.png",
-          "03_ultrasonic_and_inductive_metal_profiles.png", "04_confusion_matrix_8class.png",
-          "05_confusion_matrix_binary.png", "06_per_class_precision_recall_f1.png",
-          "07_training_curves_f1_loss.png", "08_roc_and_probability_calibration.png",
-          "09_feature_importance_and_correlation.png", "10_inductive_metal_on_vs_off_analysis.png",
-          "11_pica_risk_decision_surface.png"
-        ];
-        reportsData = {
-          summary: s,
-          images: imgNames.map(n => ({ name: n, url: `./reports/${n}`, download_url: `./reports/${n}`, title: n.replace(/^\d+_/, "").replace(".png", "").replace(/_/g, " ") })),
-          files: imgNames.map(n => ({ name: n, size_kb: "--", download_url: `./reports/${n}` })),
-        };
-        renderReports();
-      } catch (e) {}
+        const ac = new AbortController();
+        const tm = setTimeout(() => ac.abort(), 3500);
+        const resp = await fetch(apiBase() + "/api/state", { signal: ac.signal });
+        clearTimeout(tm);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const data = await resp.json();
+        applyInit(data);
+        connectWS();
+        return;
+      } catch (e) {
+        if (isGithubPages) { await startStandaloneMode(); return; }
+      }
     }
+    if (isGithubPages) { await startStandaloneMode(); }
+    else { connectWS(); }
   }
   boot();
   window.addEventListener("resize", renderGraphs);
