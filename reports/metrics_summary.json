@@ -1,0 +1,68 @@
+{
+  "brand": "Pica AI",
+  "subtitle": "AI Wearable Detection, Vision Verification & Psychological Support System for Pica Disorder",
+  "model_type": "RandomForestClassifier (80 trees, max_depth=11, min_samples_leaf=20) + Compiled Fast-Forest",
+  "features": [
+    "gyro_rms_dps",
+    "gyro_hp_rms_dps",
+    "dyn_accel_rms_g",
+    "dominant_freq_hz",
+    "tremor_band_ratio",
+    "bpm",
+    "spo2_pct",
+    "ultrasonic_cm",
+    "inductive_metal"
+  ],
+  "total_dataset_rows": 300000,
+  "synthetic_train_rows": 240000,
+  "synthetic_test_rows": 60000,
+  "real_holdout_rows": 0,
+  "fast_inference_ms": 0.0593,
+  "sklearn_inference_ms": 29.367,
+  "metrics_8class": {
+    "accuracy": 0.99792,
+    "macro_f1": 0.99792,
+    "weighted_f1": 0.99792,
+    "macro_precision": 0.99792,
+    "macro_recall": 0.99792,
+    "macro_roc_auc": 0.99999,
+    "log_loss": 0.01215
+  },
+  "metrics_binary": {
+    "accuracy": 0.99975,
+    "precision": 0.9998,
+    "recall": 0.99987,
+    "f1": 0.99983,
+    "macro_f1": 0.99967,
+    "brier_score": 0.0003
+  },
+  "metal_regime_split": {
+    "metal_off_accuracy": 0.9981,
+    "metal_on_accuracy": 0.99762,
+    "metal_off_samples": 36908,
+    "metal_on_samples": 23092
+  },
+  "feature_importances": {
+    "gyro_rms_dps": 0.10445,
+    "gyro_hp_rms_dps": 0.1215,
+    "dyn_accel_rms_g": 0.10902,
+    "dominant_freq_hz": 0.02087,
+    "tremor_band_ratio": 0.0613,
+    "bpm": 0.17623,
+    "spo2_pct": 0.11632,
+    "ultrasonic_cm": 0.18438,
+    "inductive_metal": 0.10592
+  },
+  "calibration_baseline": {
+    "updated_at": "2026-12-26T21:31:09",
+    "normal_windows": 0,
+    "gyro_rms_base": 0.65,
+    "gyro_hp_base": 0.3,
+    "dyn_accel_base": 0.01,
+    "bpm_base": 76.0,
+    "spo2_base": 98.0,
+    "ultrasonic_base_cm": 48.0,
+    "inductive_metal_default": 0
+  },
+  "runtime_seconds": 43.3
+}

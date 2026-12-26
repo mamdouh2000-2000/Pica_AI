@@ -1,0 +1,11 @@
+{
+  "updated_at": "2026-12-26T21:31:09",
+  "normal_windows": 0,
+  "gyro_rms_base": 0.65,
+  "gyro_hp_base": 0.3,
+  "dyn_accel_base": 0.01,
+  "bpm_base": 76.0,
+  "spo2_base": 98.0,
+  "ultrasonic_base_cm": 48.0,
+  "inductive_metal_default": 0
+}

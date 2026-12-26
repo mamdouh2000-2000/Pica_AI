@@ -1,0 +1,41 @@
+=== PICA AI — 8-STATE 300,000-ROW PICA DETECTION ML REPORT ===
+AI Wearable Detection, Vision Verification & Psychological Support System for Pica Disorder
+Dataset: 300,000 rows | Train: 240,000 | Held-out Test: 60,000
+Sensors: MPU6050/6500 (0x68), MAX30100/102 (0x57), HC-SR04 Ultrasonic (ECHO=13, TRIG=18), Inductive Metal
+
+Accuracy             : 0.9979 (99.79%)
+Macro F1             : 0.9979
+Weighted F1          : 0.9979
+Macro Precision      : 0.9979
+Macro Recall         : 0.9979
+Macro ROC-AUC        : 1.0000
+Test Log-Loss        : 0.01215
+Binary Accuracy      : 99.98% | Brier: 0.00030
+Metal OFF / ON Acc   : 99.81% / 99.76%
+Fast-Forest Latency  : 0.0593 ms/sample (sklearn: 29.367 ms)
+
+--- 8-Class Classification Report ---
+                            precision    recall  f1-score   support
+
+        CALM_SAFE_BASELINE     0.9993    0.9995    0.9994      7500
+ NORMAL_MEAL_UTENSIL_CHECK     0.9993    0.9988    0.9991      7500
+      STRESS_ANXIETY_SPIKE     0.9995    0.9971    0.9983      7500
+   HAND_TO_MOUTH_SUSPICION     0.9916    0.9933    0.9925      7500
+ METAL_INGESTION_HIGH_RISK     0.9937    0.9948    0.9943      7500
+  DEVICE_REMOVAL_AGITATION     1.0000    1.0000    1.0000      7500
+COMPULSIVE_TREMOR_DISTRESS     1.0000    0.9999    0.9999      7500
+   CRITICAL_PICA_EMERGENCY     0.9999    1.0000    0.9999      7500
+
+                  accuracy                         0.9979     60000
+                 macro avg     0.9979    0.9979    0.9979     60000
+              weighted avg     0.9979    0.9979    0.9979     60000
+
+--- Binary Report (SAFE_OR_MEAL vs PICA_INTERVENTION) ---
+                   precision    recall  f1-score   support
+
+     SAFE_OR_MEAL     0.9996    0.9994    0.9995     15000
+PICA_INTERVENTION     0.9998    0.9999    0.9998     45000
+
+         accuracy                         0.9998     60000
+        macro avg     0.9997    0.9996    0.9997     60000
+     weighted avg     0.9997    0.9998    0.9997     60000

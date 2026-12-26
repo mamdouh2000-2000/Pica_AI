@@ -1,0 +1,17 @@
+[Unit]
+Description=Pica AI Wearable Detection, Vision AI, Live Voice, Web Dashboard & Telegram
+After=network-online.target pipewire.service pipewire-pulse.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Pica_AI
+ExecStart=%h/Pica_AI/.venv/bin/python %h/Pica_AI/pica_live.py --voice-mode live --speaker pipewire
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=OMP_NUM_THREADS=1
+
+[Install]
+WantedBy=default.target
