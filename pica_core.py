@@ -247,7 +247,7 @@ class UltrasonicHCSR04:
         # 1) Try lgpio (Pi 5 & modern Bookworm/Trixie)
         try:
             import lgpio  # type: ignore
-            for chip in (4, 0):
+            for chip in (0, 4):
                 try:
                     h = lgpio.gpiochip_open(chip)
                     lgpio.gpio_claim_output(h, self.trig_pin, 0)
@@ -355,7 +355,7 @@ class InductiveMetalReader:
             return True
         try:
             import lgpio  # type: ignore
-            for chip in (4, 0):
+            for chip in (0, 4):
                 try:
                     h = lgpio.gpiochip_open(chip)
                     lgpio.gpio_claim_input(h, self.pin)
@@ -950,7 +950,7 @@ class PicaEngine:
         mtl_str = "⚠️ معدن مرصود (ON)" if s.get("inductive_metal") else ("أوفلاين افتراضياً" if not s.get("inductive_online") else "آمن (OFF)")
         return (
             f"💓 النبض ({s.get('max_chip', 'MAX')}): {bpm_str} | SpO2: {spo2_str}\n"
-            f"📏 المسافة للفم (Ultrasonic ECHO13/TRIG18): {us_str}\n"
+            f"📏 المسافة للفم (Ultrasonic Pin13(GPIO27)/Pin18(GPIO24)): {us_str}\n"
             f"🧲 حساس المعدن (Inductive Metal): {mtl_str}\n"
             f"🧤 الحركة (MPU): Gyro={s.get('gyro_rms_dps')} dps | ثبات={s.get('hand_steadiness')}%\n"
             f"🧠 حالة Pica AI: {s.get('display_name')} ({round(float(s.get('confidence', 0))*100, 1)}% · {s.get('inference_ms')} ms)\n"
@@ -1285,7 +1285,7 @@ class TelegramBotManager:
             return
         self.stop_event.clear()
         self.thread = threading.Thread(target=self._poll_loop, name="PicaTelegram", daemon=True); self.thread.start()
-        self.send_message(f"🟢 تم تشغيل منظومة {cfg.BRAND_NAME} بنجاح!\nالحساسات (MPU + MAX + Ultrasonic ECHO13/TRIG18)، تحليل الكاميرا بـ Gemini Vision، والمساعد الصوتي للدعم النفسي جاهزة الآن.", reply_markup=self.main_menu())
+        self.send_message(f"🟢 تم تشغيل منظومة {cfg.BRAND_NAME} بنجاح!\nالحساسات (MPU + MAX + Ultrasonic Pin13(GPIO27)/Pin18(GPIO24))، تحليل الكاميرا بـ Gemini Vision، والمساعد الصوتي للدعم النفسي جاهزة الآن.", reply_markup=self.main_menu())
 
     def stop(self) -> None:
         self.stop_event.set()

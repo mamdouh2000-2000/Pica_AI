@@ -298,7 +298,7 @@
       <div>
         <h1 id="brandTitle">Pica AI</h1>
         <p class="subtitle" id="brandSubtitle">AI Wearable Detection, Vision Verification &amp; Psychological Support System for Pica Disorder</p>
-        <p class="net-sub" id="netInfo">MPU6050/6500 &middot; MAX30100/102 &middot; HC-SR04 Ultrasonic (ECHO13/TRIG18) &middot; Inductive Metal AI &middot; Gemini Vision &amp; Live Voice</p>
+        <p class="net-sub" id="netInfo">MPU6050/6500 &middot; MAX30100/102 &middot; HC-SR04 Ultrasonic (Pin13(GPIO27)/Pin18(GPIO24)) &middot; Inductive Metal AI &middot; Gemini Vision &amp; Live Voice</p>
         <div class="url-strip" id="urlStrip">
           <a class="url-chip" id="urlLan" href="#" target="_blank">LAN: detecting...</a>
           <a class="url-chip" id="urlCloud" href="#" target="_blank" style="display:none;">Cloudflare: --</a>
@@ -355,7 +355,7 @@
         <div class="card-head">
           <div>
             <h3>Active Pica AI State &amp; Edge ML Speed</h3>
-            <div class="card-sub" id="srcIndicator">Live Wearable Engine (MPU + MAX30100/102 + Ultrasonic ECHO13/TRIG18 + Fast-Forest)</div>
+            <div class="card-sub" id="srcIndicator">Live Wearable Engine (MPU + MAX30100/102 + Ultrasonic Pin13(GPIO27)/Pin18(GPIO24) + Fast-Forest)</div>
           </div>
           <span class="pill ok" id="statePill"><span class="dot"></span>CALM_SAFE_BASELINE (100%)</span>
         </div>
@@ -394,7 +394,7 @@
       <div class="section-head">
         <div>
           <div class="eyebrow">Wearable Hardware Diagnostics</div>
-          <h2 class="stitle">MPU6050, MAX30100/102, Ultrasonic (ECHO13/TRIG18), Inductive Metal &amp; Peripherals</h2>
+          <h2 class="stitle">MPU6050, MAX30100/102, Ultrasonic (Pin13(GPIO27)/Pin18(GPIO24)), Inductive Metal &amp; Peripherals</h2>
         </div>
         <span class="pill info" id="hwSummaryPill"><span class="dot"></span>Checking Hardware...</span>
       </div>
@@ -538,7 +538,7 @@
         </div>
         <div class="card">
           <div class="card-head">
-            <h3>5. Ultrasonic Hand-to-Mouth Distance (cm &middot; ECHO13/TRIG18)</h3>
+            <h3>5. Ultrasonic Hand-to-Mouth Distance (cm &middot; Pin13(GPIO27)/Pin18(GPIO24))</h3>
             <div class="legend"><span><i style="background:#f59e0b"></i>Distance (cm)</span><span><i style="background:#ef4444"></i>14cm Alert Line</span></div>
           </div>
           <canvas class="graph" id="gUs"></canvas>
@@ -1100,7 +1100,7 @@
     drawChart("gAccel", [{ data: hist.acc, min: 0, max: am, color: "#10b981" }, { data: hist.freq, min: 0, max: am, color: "#a78bfa" }], am, lastFlags.imu ? "" : "!No IMU Telemetry");
     drawChart("gSteady", [{ data: hist.steady, min: 0, max: 100, color: "#10b981" }, { data: hist.risk, min: 0, max: 100, color: "#ef4444" }], 100);
     drawChart("gPpg", [{ data: hist.ppg, min: -35, max: 35, color: "#fb7185" }, { data: hist.bpm, min: 45, max: 180, color: "#10b981" }, { data: hist.spo2, min: 85, max: 100, color: "#38bdf8" }], 180, lastFlags.bpm ? "" : (lastFlags.maxOnline ? "!MAX Online — Place Finger" : "!MAX30100/102 Offline"));
-    drawChart("gUs", [{ data: hist.us, min: 0, max: 100, color: "#f59e0b" }, { data: hist.usLine, min: 0, max: 100, color: "#ef4444", dashed: true }], 100, lastFlags.us ? "" : "!Ultrasonic Standby (ECHO13/TRIG18)");
+    drawChart("gUs", [{ data: hist.us, min: 0, max: 100, color: "#f59e0b" }, { data: hist.usLine, min: 0, max: 100, color: "#ef4444", dashed: true }], 100, lastFlags.us ? "" : "!Ultrasonic Standby (Pin13(GPIO27)/Pin18(GPIO24))");
     drawChart("gMetal", [{ data: hist.metal, min: 0, max: 100, color: "#fb7185" }, { data: hist.tremor, min: 0, max: 100, color: "#a78bfa" }], 100);
   }
 
@@ -1203,7 +1203,7 @@
     document.getElementById("bigStateName").textContent = d.display_name || d.state_name;
     document.getElementById("srcIndicator").textContent = d.manual_active
       ? `Manual Lab Injection (${d.remaining_s}s left)`
-      : (d.simulation_active ? `Simulation Active (${d.remaining_s}s left)` : "Live Wearable Engine (MPU + MAX30100/102 + Ultrasonic ECHO13/TRIG18 + Fast-Forest)");
+      : (d.simulation_active ? `Simulation Active (${d.remaining_s}s left)` : "Live Wearable Engine (MPU + MAX30100/102 + Ultrasonic Pin13(GPIO27)/Pin18(GPIO24) + Fast-Forest)");
 
     const setCard = (cid, c) => { const el = document.getElementById(cid); if (el) el.className = "hw-card " + c; };
     setCard("hwCardMpu", d.mpu_online ? "online" : "offline");

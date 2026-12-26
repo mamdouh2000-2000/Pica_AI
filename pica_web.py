@@ -112,7 +112,7 @@ def build_excel_bytes(app, day_str: str | None = None) -> tuple[str, bytes]:
         ("Edge Response Time (Fast-Forest)", f"{rep_s.get('fast_inference_ms', 'N/A')} ms/sample", f"Compiled Python bytecode (sklearn: {rep_s.get('sklearn_inference_ms', 'N/A')} ms)"),
         ("Today's Safety Score", f"{st['safety_score_pct']}%", f"Total Alerts: {st['total_incidents']} | High Risk: {st['high_risk_incidents']} | Resolved: {st['resolved_incidents']}"),
         ("Gemini Vision Pica Scans", len(dash["vision_scans"]), "Auto-triggered + Mobile/Laptop/Pi Camera scans"),
-        ("Telemetry Samples Logged", len(tel), "MPU6050 + MAX30100/102 + Ultrasonic ECHO13/TRIG18 + Inductive Metal"),
+        ("Telemetry Samples Logged", len(tel), "MPU6050 + MAX30100/102 + Ultrasonic Pin13(GPIO27)/Pin18(GPIO24) + Inductive Metal"),
     ], 5):
         for ci, v in enumerate(row, 1): ws1.cell(row=ri, column=ci, value=v).border = thin
     auto_fit(ws1)

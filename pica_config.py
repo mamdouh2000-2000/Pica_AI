@@ -81,8 +81,8 @@ LCD_COLS = int(os.getenv("LCD_COLS", "16"), 0)
 LCD_ROWS = int(os.getenv("LCD_ROWS", "2"), 0)
 
 # Ultrasonic HC-SR04 (BCM): ECHO = GPIO 13, TRIG = GPIO 18
-ULTRASONIC_ECHO_PIN = int(os.getenv("ULTRASONIC_ECHO_PIN", "13"))
-ULTRASONIC_TRIG_PIN = int(os.getenv("ULTRASONIC_TRIG_PIN", "18"))
+ULTRASONIC_ECHO_PIN = int(os.getenv("ULTRASONIC_ECHO_PIN", "27"))
+ULTRASONIC_TRIG_PIN = int(os.getenv("ULTRASONIC_TRIG_PIN", "24"))
 ULTRASONIC_CLOSE_CM = float(os.getenv("ULTRASONIC_CLOSE_CM", "14.0"))
 ULTRASONIC_DEFAULT_CM = float(os.getenv("ULTRASONIC_DEFAULT_CM", "48.0"))
 
